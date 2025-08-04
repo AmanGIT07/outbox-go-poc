@@ -1,0 +1,47 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: outboxdb
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d outboxdb"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Traditional outbox with HTTP API
+  outbox-api:
+    build: .
+    environment:
+      - DB_DSN=postgres://user:password@postgres:5432/outboxdb?sslmode=disable
+      - ENABLE_TRIGGERS=false
+      - RUN_HTTP_SERVER=true
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Sidecar mode with trigger-based publishing
+  outbox-sidecar:
+    build: .
+    environment:
+      - DB_DSN=postgres://user:password@postgres:5432/outboxdb?sslmode=disable
+      - ENABLE_TRIGGERS=true
+      - RUN_HTTP_SERVER=false
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres_data:

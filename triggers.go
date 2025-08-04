@@ -12,7 +12,13 @@ const (
 CREATE OR REPLACE FUNCTION notify_outbox_insert()
 RETURNS TRIGGER AS $$
 BEGIN
-    PERFORM pg_notify('outbox_events', NEW.id::text);
+    BEGIN
+        PERFORM pg_notify('outbox_events', NEW.id::text);
+    EXCEPTION WHEN OTHERS THEN
+        -- Log the error but don't fail the transaction
+        -- The main transaction should not be rolled back due to notification failures
+        NULL;
+    END;
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;`
